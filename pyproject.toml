@@ -1,0 +1,16 @@
+[project]
+name = "context-store"
+version = "0.1.0"
+description = "Plain-markdown knowledge store for agents and people, with an MCP interface"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.3,<3"]
+
+[project.scripts]
+context-store = "context_store.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
