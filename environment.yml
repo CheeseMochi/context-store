@@ -1,0 +1,13 @@
+# conda env for context-store. Create it, then install this package into it:
+#   conda env create -f environment.yml
+#   conda run -n context-store pip install --no-deps --no-build-isolation -e .
+name: context-store
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - mcp>=2.3,<3
+  - git
+  - pip
+  - hatchling
+  - pytest

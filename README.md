@@ -31,8 +31,12 @@ sources/<name>/   read-only mirrors, written only by the `sync` identity
 
 ## Use
 
+Everything runs in a conda env (conda-forge), defined in `environment.yml`:
+
 ```bash
-uv sync                                    # or: pip install -e .
+conda env create -f environment.yml
+conda run -n context-store pip install --no-deps --no-build-isolation -e .
+conda activate context-store
 context-store init ~/my-context --name "My context" --owner alice
 context-store sync ~/my-context            # after filling sources.toml
 ```
@@ -41,7 +45,7 @@ MCP server config, one per agent, with the agent's own identity:
 
 ```json
 {"mcpServers": {"context": {
-  "command": "uv", "args": ["run", "--project", "/path/to/context-store", "context-store", "serve"],
+  "command": "conda", "args": ["run", "-n", "context-store", "--no-capture-output", "context-store", "serve"],
   "env": {"CONTEXT_ROOT": "/path/to/my-context", "CONTEXT_ID": "report"}
 }}}
 ```
@@ -59,5 +63,5 @@ People can edit the files directly in any editor, or open Claude Code (or anothe
 ## Develop
 
 ```bash
-uv run --group dev pytest
+conda run -n context-store pytest
 ```

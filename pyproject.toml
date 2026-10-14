@@ -9,9 +9,6 @@ dependencies = ["mcp>=2.3,<3"]
 [project.scripts]
 context-store = "context_store.cli:main"
 
-[dependency-groups]
-dev = ["pytest>=8"]
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
