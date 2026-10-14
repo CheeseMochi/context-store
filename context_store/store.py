@@ -65,7 +65,7 @@ class Store:
 
     Args:
         root: The instance folder (a git repository).
-        identity: Who is acting, e.g. ``report`` or ``steve``.
+        identity: Who is acting, e.g. ``report`` or ``alice``.
     """
 
     def __init__(self, root: Path, identity: str) -> None:

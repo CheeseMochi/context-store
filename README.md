@@ -24,8 +24,8 @@ sources/<name>/   read-only mirrors, written only by the `sync` identity
 ```toml
 [write]
 "sources/*" = ["sync"]
-"company/*" = ["steve"]
-"decisions/*" = ["steve", "architect"]
+"company/*" = ["alice"]
+"decisions/*" = ["alice", "architect"]
 "shared/*" = ["*"]
 ```
 
@@ -33,7 +33,7 @@ sources/<name>/   read-only mirrors, written only by the `sync` identity
 
 ```bash
 uv sync                                    # or: pip install -e .
-context-store init ~/my-context --name "My context" --owner steve
+context-store init ~/my-context --name "My context" --owner alice
 context-store sync ~/my-context            # after filling sources.toml
 ```
 
@@ -48,7 +48,7 @@ MCP server config, one per agent, with the agent's own identity:
 
 Tools: `whoami`, `list_files`, `read`, `search`, `history` (read-only) and `write`, `append`.
 
-People can edit the files directly in any editor, or open Claude Code (or another harness) with the MCP configured as themselves (`CONTEXT_ID=steve`) and ask questions.
+People can edit the files directly in any editor, or open Claude Code (or another harness) with the MCP configured as themselves (`CONTEXT_ID=alice`) and ask questions.
 
 ## Limits of v0.1
 

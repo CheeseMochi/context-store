@@ -3,8 +3,8 @@
 ``sources.toml`` in the store lists each source::
 
     [[source]]
-    name = "piqt-repo"
-    path = "~/Developer/piqt"
+    name = "my-repo"
+    path = "~/code/my-repo"
     include = ["README.md", "notes/*.md"]
     exclude = ["notes/figures/*"]
 
