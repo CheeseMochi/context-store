@@ -43,7 +43,6 @@ conda activate context-store
 context-store init ~/my-context --name "My context" --owner alice
 context-store sync ~/my-context            # after filling sources.toml
 context-store check ~/my-context           # list files that don't follow OKF
-context-store upgrade ~/old-context --as alice   # one-time: convert a v0.1 store to OKF
 ```
 
 In `sources.toml`, an optional `url` per source (for example `https://github.com/me/repo/blob/main`) is used for each mirrored file's OKF `sources` entry; otherwise the local path is.

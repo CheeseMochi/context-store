@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from context_store import okf
-from context_store.cli import init, upgrade
+from context_store.cli import init
 from context_store.server import build
 from context_store.store import Store, StoreError
 from context_store.sync import sync
@@ -182,27 +182,3 @@ def test_new_store_conforms(root: Path) -> None:
     (root / "notes.md").write_text("# no frontmatter")
     assert okf.check(root) == ["notes.md: missing `type` in frontmatter"]
 
-
-def test_upgrade_pre_okf_store(tmp_path: Path) -> None:
-    r = tmp_path / "old"
-    r.mkdir()
-    subprocess.run(["git", "init", "-q", "-b", "main", str(r)], check=True)
-    (r / "INDEX.md").write_text("# Old\n")
-    (r / "access.toml").write_text('[write]\n"sources/*" = ["sync"]\n"INDEX.md" = ["steve"]\n')
-    (r / "sources.toml").write_text('[[source]]\nname = "repo"\npath = "~/repo"\nurl = "https://x/blob/main"\n')
-    (r / "sources/repo").mkdir(parents=True)
-    (r / "sources/repo/a.md").write_text("# A\n")
-    (r / "members/report").mkdir(parents=True)
-    (r / "members/report/r.md").write_text("# R\n")
-    Store(r, "steve").commit(["."], "old")
-    Store(r, "report").write("members/report/r.md", "# R\n", "by report")  # now stamped
-    (r / "members/report/r.md").write_text("# R\n")
-    Store(r, "report").commit(["members/report/r.md"], "plain again")
-    upgrade(r, "steve")
-    assert okf.check(r) == []
-    assert okf.split((r / "members/report/r.md").read_text())[0]["generated"]["by"] == "report"
-    src = okf.split((r / "sources/repo/a.md").read_text())[0]
-    assert src["sources"][0]["resource"] == "https://x/blob/main/a.md"
-    assert '"index.md" = ["steve"]' in (r / "access.toml").read_text()
-    assert Store(r, "steve").actor() == "human:steve"
-    assert upgrade(r, "steve") == []
