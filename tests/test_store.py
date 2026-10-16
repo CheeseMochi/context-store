@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from context_store.cli import init
+from context_store import okf
+from context_store.cli import init, upgrade
 from context_store.server import build
 from context_store.store import Store, StoreError
 from context_store.sync import sync
@@ -32,7 +33,7 @@ def log(root: Path) -> str:
 def test_own_area_write_commits_as_identity(root: Path) -> None:
     Store(root, "report").write("members/report/2026-10-12.md", "# Report\nDAU 40", "daily report")
     assert "report|daily report" in log(root).splitlines()[0]
-    assert Store(root, "steve").read("members/report/2026-10-12.md").startswith("# Report")
+    assert Store(root, "steve").read("members/report/2026-10-12.md").endswith("---\n# Report\nDAU 40\n")
 
 
 def test_cannot_write_other_members_area(root: Path) -> None:
@@ -90,7 +91,7 @@ def test_search_and_list(root: Path) -> None:
     s = Store(root, "report")
     s.write("members/report/a.md", "# Alpha\nDaily active users rose", "a")
     hits = s.search("active USERS")
-    assert [(h.path, h.line) for h in hits] == [("members/report/a.md", 2)]
+    assert [(h.path, h.line) for h in hits] == [("members/report/a.md", 6)]  # after frontmatter
     assert "members/report/a.md — Alpha" in s.list("members/report")
     assert s.search("alpha", "members")[0].line == 0  # path match
 
@@ -119,7 +120,10 @@ def test_sync_mirrors_and_prunes(root: Path, tmp_path: Path) -> None:
     )
     r = sync(root)
     assert r.copied == 2 and len(r.skipped) == 1 and "leak" in r.skipped[0]
-    assert (root / "sources/repo/notes/a.md").read_text() == "# A"
+    meta, body = okf.split((root / "sources/repo/notes/a.md").read_text())
+    assert body == "# A" and meta["type"] == "Reference" and meta["generated"]["by"] == "process:sync"
+    assert meta["sources"] == [{"id": "origin", "resource": f"{repo}/notes/a.md"}]
+    assert sync(root).commit == ""  # unchanged sources aren't re-stamped
     assert "sync|sync: mirror sources" in log(root).splitlines()[0]
     (repo / "notes" / "a.md").unlink()
     r = sync(root)
@@ -146,7 +150,59 @@ def test_mcp_tools(root: Path) -> None:
         assert "members/report/*" in await call("whoami")
         assert "saved" in await call("write", path="members/report/n.md", content="# N\nhello", message="m")
         assert "Error" in await call("write", path="company/x.md", content="x", message="m")
-        assert "members/report/n.md:2: hello" in await call("search", query="hello")
+        assert "members/report/n.md:6: hello" in await call("search", query="hello")
         assert "report" in await call("history", path="members/report/n.md")
 
     asyncio.run(run())
+
+
+def test_writes_get_okf_frontmatter(root: Path) -> None:
+    Store(root, "report", "sonnet").write("members/report/a.md", "# A", "a")
+    meta, body = okf.split(Store(root, "report").read("members/report/a.md"))
+    assert meta["type"] == "Note" and meta["generated"]["by"] == "report/sonnet" and body == "# A\n"
+    # A rewrite keeps the producer's keys and takes new ones from the content.
+    Store(root, "report").write("members/report/a.md", "---\nstatus: draft\n---\n# A2", "a")
+    Store(root, "report").write("members/report/a.md", "# A3", "a")
+    meta, body = okf.split(Store(root, "report").read("members/report/a.md"))
+    assert meta["status"] == "draft" and meta["generated"]["by"] == "report" and body == "# A3\n"
+    with pytest.raises(StoreError, match="bad frontmatter"):
+        Store(root, "report").write("members/report/b.md", "---\n: [\n---\nx", "b")
+
+
+def test_people_are_human_actors(root: Path) -> None:
+    (root / "access.toml").write_text('people = ["steve"]\n[write]\n"company/*" = ["steve"]\n')
+    Store(root, "steve").write("company/x.md", "---\ntype: Playbook\n---\n# X", "x")
+    meta, _ = okf.split((root / "company/x.md").read_text())
+    assert meta["type"] == "Playbook" and meta["generated"]["by"] == "human:steve"
+
+
+def test_new_store_conforms(root: Path) -> None:
+    assert okf.check(root) == []
+    assert Store(root, "report").read("INDEX.md").startswith("---\nokf_version")  # old name still reads
+    (root / "notes.md").write_text("# no frontmatter")
+    assert okf.check(root) == ["notes.md: missing `type` in frontmatter"]
+
+
+def test_upgrade_pre_okf_store(tmp_path: Path) -> None:
+    r = tmp_path / "old"
+    r.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(r)], check=True)
+    (r / "INDEX.md").write_text("# Old\n")
+    (r / "access.toml").write_text('[write]\n"sources/*" = ["sync"]\n"INDEX.md" = ["steve"]\n')
+    (r / "sources.toml").write_text('[[source]]\nname = "repo"\npath = "~/repo"\nurl = "https://x/blob/main"\n')
+    (r / "sources/repo").mkdir(parents=True)
+    (r / "sources/repo/a.md").write_text("# A\n")
+    (r / "members/report").mkdir(parents=True)
+    (r / "members/report/r.md").write_text("# R\n")
+    Store(r, "steve").commit(["."], "old")
+    Store(r, "report").write("members/report/r.md", "# R\n", "by report")  # now stamped
+    (r / "members/report/r.md").write_text("# R\n")
+    Store(r, "report").commit(["members/report/r.md"], "plain again")
+    upgrade(r, "steve")
+    assert okf.check(r) == []
+    assert okf.split((r / "members/report/r.md").read_text())[0]["generated"]["by"] == "report"
+    src = okf.split((r / "sources/repo/a.md").read_text())[0]
+    assert src["sources"][0]["resource"] == "https://x/blob/main/a.md"
+    assert '"index.md" = ["steve"]' in (r / "access.toml").read_text()
+    assert Store(r, "steve").actor() == "human:steve"
+    assert upgrade(r, "steve") == []

@@ -1,7 +1,8 @@
 """MCP interface to a store, acting as one identity.
 
 Configure per agent with environment variables:
-``CONTEXT_ROOT`` (the instance folder) and ``CONTEXT_ID`` (who is acting).
+``CONTEXT_ROOT`` (the instance folder) and ``CONTEXT_ID`` (who is acting), and
+optionally ``CONTEXT_VERSION`` (e.g. the model) for OKF's ``generated.by``.
 """
 
 from __future__ import annotations
@@ -15,12 +16,15 @@ from mcp.types import ToolAnnotations
 from .store import Store, StoreError
 
 INSTRUCTIONS = """\
-A shared knowledge store of markdown files. Start with INDEX.md, which maps the store.
+A shared knowledge store of markdown files. Start with index.md, which maps the store.
 Everyone can read everything. You can write only your own area (members/<your id>/) and
 any areas granted to you; call `whoami` to see which. Each write is a git commit under
 your name, so write a clear message. Never store secrets. Files under sources/ are
 mirrored copies of documents kept elsewhere: read them, but change the originals.
 To change something you can't write, put a proposal in your own area and name the owner.
+Files use Open Knowledge Format frontmatter. The store sets `type` (default Note) and
+`generated` for you; you may add `title`, `description`, `tags`, `status` (draft, stable,
+deprecated) and `sources` in a leading --- block. Existing keys are kept when you rewrite.
 """
 
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -49,7 +53,7 @@ def build(store: Store) -> MCPServer:
 
     @mcp.tool(annotations=READ)
     def read(path: str) -> str:
-        """Read one file, e.g. INDEX.md or company/overview.md."""
+        """Read one file, e.g. index.md or company/overview.md."""
         return guard(lambda: store.read(path))
 
     @mcp.tool(annotations=READ)
@@ -80,4 +84,4 @@ def main() -> None:
     root, identity = os.environ.get("CONTEXT_ROOT"), os.environ.get("CONTEXT_ID")
     if not root or not identity:
         raise SystemExit("set CONTEXT_ROOT (store folder) and CONTEXT_ID (who is acting)")
-    build(Store(Path(root), identity)).run("stdio")
+    build(Store(Path(root), identity, os.environ.get("CONTEXT_VERSION", ""))).run("stdio")
