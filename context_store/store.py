@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterator
 
+from . import okf
+
 ACCESS_FILE = "access.toml"
 SOURCES_FILE = "sources.toml"
 WRITABLE_SUFFIXES = {".md", ".csv", ".json"}
@@ -66,13 +68,16 @@ class Store:
     Args:
         root: The instance folder (a git repository).
         identity: Who is acting, e.g. ``report`` or ``alice``.
+        version: Optional agent version (e.g. a model name) for OKF's
+            ``<producer>/<version>`` actor convention.
     """
 
-    def __init__(self, root: Path, identity: str) -> None:
+    def __init__(self, root: Path, identity: str, version: str = "") -> None:
         if not ID_RE.match(identity):
             raise StoreError(f"invalid identity {identity!r}: use lowercase letters, digits, - and _")
         self.root = root.expanduser().resolve()
         self.identity = identity
+        self.version = version
         if not (self.root / ".git").exists():
             raise StoreError(f"{self.root} is not a store (no git repository); run `context-store init` first")
 
@@ -92,12 +97,21 @@ class Store:
             raise StoreError(f"path escapes the store: {rel!r}")
         return full
 
+    def _access_file(self) -> dict:
+        f = self.root / ACCESS_FILE
+        return tomllib.loads(f.read_text()) if f.exists() else {}
+
     def access(self) -> dict[str, list[str]]:
         """Return the write grants: glob pattern -> identities (``*`` = everyone)."""
-        f = self.root / ACCESS_FILE
-        if not f.exists():
-            return {}
-        return {k: list(v) for k, v in tomllib.loads(f.read_text()).get("write", {}).items()}
+        return {k: list(v) for k, v in self._access_file().get("write", {}).items()}
+
+    def actor(self) -> str:
+        """Return this identity in OKF's actor form: ``human:<id>``, ``process:<id>`` or ``<id>[/<version>]``."""
+        if self.identity in self._access_file().get("people", []):
+            return f"human:{self.identity}"
+        if self.identity == "sync":
+            return "process:sync"
+        return f"{self.identity}/{self.version}" if self.version else self.identity
 
     def writable_patterns(self) -> list[str]:
         """Return the globs this identity may write to."""
@@ -128,6 +142,8 @@ class Store:
     def read(self, path: str) -> str:
         """Return a file's text."""
         f = self._abs(self._rel(path))
+        if not f.is_file() and f.name == "INDEX.md":
+            f = f.with_name("index.md")  # pre-OKF name; prompts may still use it
         if not f.is_file():
             raise StoreError(f"no such file: {path!r}")
         return f.read_text(errors="replace")
@@ -156,11 +172,20 @@ class Store:
     # Writing
 
     def write(self, path: str, content: str, message: str) -> str:
-        """Create or replace a file and commit it. Returns the commit id."""
+        """Create or replace a file and commit it. Returns the commit id.
+
+        Markdown concepts get OKF frontmatter: ``type`` (default ``Note``) and
+        ``generated``; other frontmatter in ``content`` or the old file is kept.
+        """
         rel = self._rel(path)
         self._check_write(rel, content)
         with self._lock():
             f = self._abs(rel)
+            if okf.is_concept(rel):
+                try:
+                    content = okf.stamp(content, self.actor(), f.read_text() if f.is_file() else "")
+                except ValueError as e:
+                    raise StoreError(f"bad frontmatter in {rel}: {e}")
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(content if content.endswith("\n") else content + "\n")
             return self.commit([rel], message)

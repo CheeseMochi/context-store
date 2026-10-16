@@ -7,9 +7,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import okf
 from .store import ACCESS_FILE, SOURCES_FILE, Store, StoreError
 
 INDEX = """\
+---
+okf_version: "{okf_version}"
+---
 # {name}
 
 A shared knowledge store. Everyone (agents and people) can read everything.
@@ -25,16 +29,21 @@ Start here, then follow the links.
 
 - Never store secrets, keys or passwords.
 - One topic per file, a `# Title` on the first line, and links between related pages.
+- Files follow the Open Knowledge Format: YAML frontmatter with a `type` (the store adds it, plus `generated`, when you write).
+  Optional keys such as `title`, `description`, `tags`, `status`, `verified` and `sources` are kept.
 - To change a page you can't write, put a proposal in your own area and name the owner.
 """
 
 ACCESS = """\
+# Identities that are people (recorded as human:<id> in OKF `generated`/`verified`).
+people = ["{owner}"]
+
 # Who may write where, beyond their own members/<id>/ area.
 # Glob pattern = list of identities; "*" means everyone.
 # Only people edit this file directly; the agent interface refuses to.
 [write]
 "sources/*" = ["sync"]
-"INDEX.md" = ["{owner}"]
+"index.md" = ["{owner}"]
 """
 
 SOURCES = """\
@@ -53,11 +62,12 @@ def init(root: Path, name: str, owner: str) -> None:
     if (root / ".git").exists():
         raise StoreError(f"{root} already holds a git repository")
     root.mkdir(parents=True, exist_ok=True)
-    (root / "INDEX.md").write_text(INDEX.format(name=name))
+    (root / "index.md").write_text(INDEX.format(name=name, okf_version=okf.OKF_VERSION))
     (root / ACCESS_FILE).write_text(ACCESS.format(owner=owner))
     (root / SOURCES_FILE).write_text(SOURCES)
     (root / "members" / owner).mkdir(parents=True, exist_ok=True)
-    (root / "members" / owner / "README.md").write_text(f"# {owner}\n\nPersonal notes and context.\n")
+    readme = okf.stamp(f"# {owner}\n\nPersonal notes and context.\n", f"human:{owner}")
+    (root / "members" / owner / "README.md").write_text(readme)
     subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)
     Store(root, owner).commit(["."], f"Create store: {name}")
 
@@ -72,6 +82,8 @@ def main(argv: list[str] | None = None) -> None:
     pi.add_argument("--owner", required=True, help="your identity, e.g. 'alice'")
     ps = sub.add_parser("sync", help="mirror the folders listed in sources.toml")
     ps.add_argument("root", type=Path)
+    pc = sub.add_parser("check", help="report files that don't follow the Open Knowledge Format")
+    pc.add_argument("root", type=Path)
     sub.add_parser("serve", help="run the MCP server (needs CONTEXT_ROOT and CONTEXT_ID)")
     args = p.parse_args(argv)
     try:
@@ -85,6 +97,11 @@ def main(argv: list[str] | None = None) -> None:
             print(f"copied {r.copied}, removed {r.removed}, commit {r.commit or 'none'}")
             for s in r.skipped:
                 print(f"skipped: {s}", file=sys.stderr)
+        elif args.cmd == "check":
+            problems = okf.check(args.root.expanduser())
+            print("\n".join(problems) or f"conforms to OKF v{okf.OKF_VERSION}")
+            if problems:
+                raise SystemExit(1)
         else:
             from .server import main as serve
 

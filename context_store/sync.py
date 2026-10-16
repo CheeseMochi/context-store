@@ -7,10 +7,12 @@
     path = "~/code/my-repo"
     include = ["README.md", "notes/*.md"]
     exclude = ["notes/figures/*"]
+    url = "https://github.com/me/my-repo/blob/main"   # optional, for OKF `sources`
 
 Mirrored files are read-only copies: agents read them, and only the ``sync``
 identity writes ``sources/`` (grant it in ``access.toml``). Edit the original
-instead.
+instead. Each mirrored markdown file gets OKF frontmatter (``type: Reference``
+and a ``sources`` entry naming the original) unless the original sets its own.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import okf
 from .store import SOURCES_FILE, Store, StoreError, find_secret
 
 SYNC_IDENTITY = "sync"
@@ -60,7 +63,11 @@ def sync(root: Path) -> SyncResult:
                 continue
             keep.add(dest)
             target = store.root / dest
-            if not target.is_file() or target.read_text(errors="replace") != text:
+            old = target.read_text(errors="replace") if target.is_file() else ""
+            if okf.is_concept(dest):
+                origin = f"{src['url'].rstrip('/')}/{rel}" if src.get("url") else f"{src['path'].rstrip('/')}/{rel}"
+                text = _as_reference(text, old, origin, store.actor())
+            if not target.is_file() or old != text:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text)
                 result.copied += 1
@@ -75,6 +82,24 @@ def sync(root: Path) -> SyncResult:
     if touched:
         result.commit = store.commit(sorted(set(touched)), "sync: mirror sources")
     return result
+
+
+def _as_reference(text: str, old: str, origin: str, actor: str) -> str:
+    """Return ``text`` with OKF frontmatter, reusing ``old`` unchanged when only ``generated`` would differ."""
+    try:
+        meta, body = okf.split(text)
+    except ValueError:
+        meta, body = {}, text
+    meta = {"type": meta.pop("type", "Reference"), **meta}
+    meta.setdefault("sources", [{"id": "origin", "resource": origin}])
+    try:
+        old_meta, old_body = okf.split(old)
+        old_meta.pop("generated", None)
+        if old_meta == meta and old_body == body:
+            return old
+    except ValueError:
+        pass
+    return okf.join({**meta, "generated": {"by": actor, "at": okf.now()}}, body)
 
 
 def _matching(base: Path, include: list[str], exclude: list[str]) -> list[str]:
