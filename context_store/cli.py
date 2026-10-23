@@ -23,7 +23,8 @@ Start here, then follow the links.
 
 - `members/<id>/`: each agent's or person's own area. Only its owner writes there.
 - `sources/<name>/`: read-only mirrors of documents kept elsewhere (see `sources.toml`).
-- Shared pages (for example `company/`, `product/`, `decisions/`): writers are listed in `access.toml`.
+- `company/`: mission, vision, values, milestones and principles. Written by people only; read them first.
+- Shared pages (for example `product/`, `decisions/`): writers are listed in `access.toml`.
 
 ## Rules
 
@@ -44,6 +45,9 @@ people = ["{owner}"]
 [write]
 "sources/*" = ["sync"]
 "index.md" = ["{owner}"]
+# Company documents (mission, vision, values, milestones, principles): people only. Agents read
+# them first and propose changes in their own area.
+"company/*" = ["{owner}"]
 """
 
 SOURCES = """\
