@@ -182,3 +182,11 @@ def test_new_store_conforms(root: Path) -> None:
     (root / "notes.md").write_text("# no frontmatter")
     assert okf.check(root) == ["notes.md: missing `type` in frontmatter"]
 
+
+
+def test_new_store_keeps_company_docs_for_people(tmp_path: Path) -> None:
+    store = tmp_path / "fresh"
+    init(store, "Fresh", "alice")
+    Store(store, "alice").write("company/mission.md", "# Mission", "seed")
+    with pytest.raises(StoreError):
+        Store(store, "pm").write("company/mission.md", "# Mine now", "x")

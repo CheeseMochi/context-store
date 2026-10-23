@@ -17,7 +17,8 @@ access.toml       people, and write grants (glob = [identities]); people edit it
 sources.toml      folders to mirror into sources/
 members/<id>/     each agent's or person's own area
 sources/<name>/   read-only mirrors, written only by the `sync` identity
-...               shared pages (company/, decisions/, ...) per access.toml
+company/          mission, vision, values, milestones: written by people only (access.toml)
+...               shared pages (product/, decisions/, ...) per access.toml
 ```
 
 `access.toml` example. `people` marks which identities are humans, recorded as `human:<id>` in OKF metadata; everyone else is an agent (`<id>`, or `<id>/<CONTEXT_VERSION>` when set) or `process:sync`.
