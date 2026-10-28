@@ -4,6 +4,7 @@
 - [Create a store](#create-a-store)
 - [Connect an agent](#connect-an-agent)
 - [Connect a person](#connect-a-person)
+- [Several stores at once](#several-stores-at-once)
 - [Grant writes: access.toml](#grant-writes-accesstoml)
 - [Mirror outside documents: sources.toml](#mirror-outside-documents-sourcestoml)
 - [The MCP tools](#the-mcp-tools)
@@ -61,6 +62,7 @@ Each agent runs its own copy of the MCP server, with its own identity:
 | `CONTEXT_ROOT` | Yes | The store's folder. |
 | `CONTEXT_ID` | Yes | Who is acting: lowercase letters, digits, `-` and `_`, up to 64 characters. |
 | `CONTEXT_VERSION` | No | A version (for example the model), recorded in OKF metadata as `<id>/<version>`. |
+| `CONTEXT_NAME` | No | The store's name, which opens the server's instructions. Defaults to the title of the store's `index.md`. |
 
 The server's instructions tell the agent how the store works. In your agent's own instructions,
 say what to read first and what to write where: "Read `members/researcher/findings.md` before
@@ -80,6 +82,23 @@ People can work with the store three ways:
 - **Read it on your git host.** It's markdown.
 
 List people in `access.toml` (`people = [...]`) so their writes are recorded as `human:<id>`.
+
+## Several stores at once
+
+One install serves any number of stores. Give each store its own MCP server entry, with its own
+name and `CONTEXT_ROOT`; clients prefix tools with the entry's name, so nothing collides. With
+Claude Code:
+
+```bash
+claude mcp add --scope user --env CONTEXT_ROOT=$HOME/context/notes --env CONTEXT_ID=alice \
+  notes-context -- conda run -n context-store --no-capture-output context-store serve
+```
+
+Each server opens its instructions with the store's name (the `index.md` title, or
+`CONTEXT_NAME`), so an agent with several stores knows which one it is in. Stores share
+nothing: each has its own git repo, permissions and write lock. To keep one store out of
+unrelated work, register it only where it's needed (in Claude Code, `--scope local` from that
+project's folder).
 
 ## Grant writes: access.toml
 

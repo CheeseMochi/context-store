@@ -2,7 +2,8 @@
 
 Configure per agent with environment variables:
 ``CONTEXT_ROOT`` (the instance folder) and ``CONTEXT_ID`` (who is acting), and
-optionally ``CONTEXT_VERSION`` (e.g. the model) for OKF's ``generated.by``.
+optionally ``CONTEXT_VERSION`` (e.g. the model) for OKF's ``generated.by`` and
+``CONTEXT_NAME`` (the store's name; defaults to the title of its index.md).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from .store import Store, StoreError
+from .store import Store, StoreError, _title
 
 INSTRUCTIONS = """\
 A shared knowledge store of markdown files. Start with index.md, which maps the store.
@@ -31,9 +32,16 @@ READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 
 
-def build(store: Store) -> MCPServer:
-    """Return an MCP server exposing ``store`` as tools."""
-    mcp = MCPServer("context-store", instructions=INSTRUCTIONS)
+def build(store: Store, name: str = "") -> MCPServer:
+    """Return an MCP server exposing ``store`` as tools.
+
+    ``name`` (default: the title of the store's index.md) opens the instructions, so an agent
+    connected to several stores can tell them apart.
+    """
+    index = store.root / "index.md"
+    name = name or (_title(index) if index.exists() else "")
+    intro = f'This store is "{name}". ' if name else ""
+    mcp = MCPServer("context-store", instructions=intro + INSTRUCTIONS)
 
     def guard(fn):
         try:
@@ -84,4 +92,5 @@ def main() -> None:
     root, identity = os.environ.get("CONTEXT_ROOT"), os.environ.get("CONTEXT_ID")
     if not root or not identity:
         raise SystemExit("set CONTEXT_ROOT (store folder) and CONTEXT_ID (who is acting)")
-    build(Store(Path(root), identity, os.environ.get("CONTEXT_VERSION", ""))).run("stdio")
+    store = Store(Path(root), identity, os.environ.get("CONTEXT_VERSION", ""))
+    build(store, os.environ.get("CONTEXT_NAME", "")).run("stdio")

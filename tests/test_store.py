@@ -156,6 +156,13 @@ def test_mcp_tools(root: Path) -> None:
     asyncio.run(run())
 
 
+def test_instructions_name_the_store(root: Path) -> None:
+    assert build(Store(root, "report")).instructions.startswith('This store is "Test". ')
+    assert build(Store(root, "report"), "Notes").instructions.startswith('This store is "Notes". ')
+    (root / "index.md").unlink()
+    assert build(Store(root, "report")).instructions.startswith("A shared knowledge store")
+
+
 def test_writes_get_okf_frontmatter(root: Path) -> None:
     Store(root, "report", "sonnet").write("members/report/a.md", "# A", "a")
     meta, body = okf.split(Store(root, "report").read("members/report/a.md"))
