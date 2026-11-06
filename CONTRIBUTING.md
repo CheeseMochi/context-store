@@ -56,3 +56,15 @@ One change per PR, with a description of what it does, why, and how you tested i
 
 Open an issue with what you ran, what you expected and what happened. Take private content out
 of any store excerpt first. Security problems go through [SECURITY.md](SECURITY.md).
+
+## Releasing
+
+Bump `version` in both `pyproject.toml` and `recipe/meta.yaml`, then build and upload the conda
+package from the repo root:
+
+```bash
+conda build recipe -c conda-forge
+anaconda upload -u cheesemochi <path printed by conda build>
+```
+
+CI runs the tests on every pull request (`.github/workflows/test.yml`).
