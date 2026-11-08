@@ -1,0 +1,41 @@
+# conda recipe for context-store. Build from the repo root:
+#   conda build recipe -c conda-forge
+# Published on the cheesemochi channel; agent-org depends on it as a separate package.
+{% set version = "0.3.0" %}
+
+package:
+  name: context-store
+  version: {{ version }}
+
+source:
+  path: ..
+
+build:
+  noarch: python
+  number: 0
+  script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv
+  entry_points:
+    - context-store = context_store.cli:main
+
+requirements:
+  host:
+    - python >=3.11
+    - pip
+    - hatchling
+  run:
+    - python >=3.11
+    - mcp >=2.3,<3
+    - pyyaml >=6
+    - git
+
+test:
+  imports:
+    - context_store
+  commands:
+    - context-store --help
+
+about:
+  home: https://github.com/CheeseMochi/context-store
+  license: MIT
+  license_file: LICENSE
+  summary: Plain-markdown knowledge store for agents and people, with an MCP interface

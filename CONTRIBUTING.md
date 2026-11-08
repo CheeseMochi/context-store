@@ -59,8 +59,12 @@ of any store excerpt first. Security problems go through [SECURITY.md](SECURITY.
 
 ## Releasing
 
-Bump `version` in `pyproject.toml` and tag the release. The conda package is built from
-CheeseMochi/context-store-feedstock (conda-forge style, like brew-feedstock): bump the version
-there and follow its RELEASING.md.
+Bump `version` in both `pyproject.toml` and `recipe/meta.yaml`, then build and upload the conda
+package from the repo root:
+
+```bash
+conda build recipe -c conda-forge
+anaconda upload -u cheesemochi <path printed by conda build>
+```
 
 CI runs the tests on every pull request (`.github/workflows/test.yml`).
