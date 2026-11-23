@@ -12,7 +12,7 @@ from context_store import okf
 from context_store.cli import init
 from context_store.server import build
 from context_store.store import Store, StoreError
-from context_store.sync import sync
+from context_store.sync import push, sync
 
 
 @pytest.fixture
@@ -197,3 +197,47 @@ def test_new_store_keeps_company_docs_for_people(tmp_path: Path) -> None:
     Store(store, "alice").write("company/mission.md", "# Mission", "seed")
     with pytest.raises(StoreError):
         Store(store, "pm").write("company/mission.md", "# Mine now", "x")
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True).stdout
+
+
+@pytest.fixture
+def remote(root: Path, tmp_path: Path) -> Path:
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    git(root, "remote", "add", "origin", str(bare))
+    git(root, "push", "-q", "-u", "origin", "main")
+    return bare
+
+
+def other_clone(remote: Path, tmp_path: Path, path: str, text: str) -> None:
+    c = tmp_path / "laptop"
+    subprocess.run(["git", "clone", "-q", str(remote), str(c)], check=True)
+    (c / path).parent.mkdir(parents=True, exist_ok=True)
+    (c / path).write_text(text)
+    git(c, "add", "-A")
+    git(c, "-c", "user.name=steve", "-c", "user.email=s@x", "commit", "-qm", "from laptop")
+    git(c, "push", "-q")
+
+
+def test_push_merges_remote_changes_and_pushes_agent_commits(root: Path, remote: Path, tmp_path: Path) -> None:
+    other_clone(remote, tmp_path, "company/goals.md", "# Goals\n")
+    Store(root, "report").write("members/report/today.md", "# Today\n", "daily report")
+    assert push(root) == "pushed 2 commit(s)"  # the agent's and the merge
+    assert (root / "company/goals.md").is_file()
+    assert "daily report" in git(remote, "log", "--format=%s", "main")
+    assert push(root) == "up to date"
+
+
+def test_push_conflict_leaves_store_alone(root: Path, remote: Path, tmp_path: Path) -> None:
+    other_clone(remote, tmp_path, "index.md", "# laptop\n")
+    (root / "index.md").write_text("# agent\n")
+    Store(root, "steve").commit(["index.md"], "agent edit")
+    head = git(root, "rev-parse", "HEAD")
+    with pytest.raises(StoreError, match="index.md.*nothing pushed"):
+        push(root)
+    assert git(root, "rev-parse", "HEAD") == head
+    assert not (root / ".git" / "MERGE_HEAD").exists()
+    assert "agent edit" not in git(remote, "log", "--format=%s", "main")

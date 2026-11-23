@@ -1,4 +1,4 @@
-"""Command line: ``context-store init|sync|serve``."""
+"""Command line: ``context-store init|sync|push|check|serve``."""
 
 from __future__ import annotations
 
@@ -86,6 +86,8 @@ def main(argv: list[str] | None = None) -> None:
     pi.add_argument("--owner", required=True, help="your identity, e.g. 'alice'")
     ps = sub.add_parser("sync", help="mirror the folders listed in sources.toml")
     ps.add_argument("root", type=Path)
+    pp = sub.add_parser("push", help="merge the remote's changes, then push the store's commits")
+    pp.add_argument("root", type=Path)
     pc = sub.add_parser("check", help="report files that don't follow the Open Knowledge Format")
     pc.add_argument("root", type=Path)
     sub.add_parser("serve", help="run the MCP server (needs CONTEXT_ROOT and CONTEXT_ID)")
@@ -101,6 +103,10 @@ def main(argv: list[str] | None = None) -> None:
             print(f"copied {r.copied}, removed {r.removed}, commit {r.commit or 'none'}")
             for s in r.skipped:
                 print(f"skipped: {s}", file=sys.stderr)
+        elif args.cmd == "push":
+            from .sync import push
+
+            print(push(args.root.expanduser()))
         elif args.cmd == "check":
             problems = okf.check(args.root.expanduser())
             print("\n".join(problems) or f"conforms to OKF v{okf.OKF_VERSION}")
