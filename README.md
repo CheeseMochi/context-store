@@ -33,6 +33,10 @@ conda activate context-store
 context-store init ~/my-context --name "My context" --owner alice
 ```
 
+It is also packaged for conda (`recipe/meta.yaml`), which is how
+[agent-org](https://github.com/CheeseMochi/agent-org) installs it as a dependency:
+`conda create -n context-store -c conda-forge -c cheesemochi context-store`.
+
 Then give an agent its own identity in its MCP config:
 
 ```json
