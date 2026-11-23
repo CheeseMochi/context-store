@@ -18,6 +18,9 @@ and a ``sources`` entry naming the original) unless the original sets its own.
 from __future__ import annotations
 
 import fnmatch
+import os
+import subprocess
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -116,6 +119,23 @@ def _matching(base: Path, include: list[str], exclude: list[str]) -> list[str]:
     return sorted(out)
 
 
+def _remote(store: Store, args: list[str], timeout: int = 120) -> None:
+    """Run a git command that talks to the remote, saying so first, and never wait for a login.
+
+    Scheduled runs have no one to type a password: git must fail at once, not hang.
+    """
+    print(f"context-store: git {args[0]} ...", file=sys.stderr, flush=True)
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+    try:
+        r = subprocess.run(["git", "-C", str(store.root), *args], capture_output=True, text=True,
+                           env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise StoreError(f"git {args[0]} gave no answer in {timeout}s; is it waiting for a login "
+                         "(a keychain prompt, a credential helper)?") from None
+    if r.returncode:
+        raise StoreError(f"git {args[0]} failed: {r.stderr.strip()[:300]}")
+
+
 def push(root: Path) -> str:
     """Merge the remote's new commits into the store, then push the store's own.
 
@@ -125,7 +145,8 @@ def push(root: Path) -> str:
     store = Store(root, SYNC_IDENTITY)
     who = ["-c", f"user.name={SYNC_IDENTITY}", "-c", f"user.email={SYNC_IDENTITY}@context-store.local"]
     with store._lock():
-        store._git(["fetch", "-q"])
+        _remote(store, ["fetch", "-q"])
+        print("context-store: merging the remote's changes", file=sys.stderr, flush=True)
         try:
             store._git([*who, "merge", "-q", "--no-edit", "@{upstream}"])
         except StoreError as e:
@@ -136,5 +157,5 @@ def push(root: Path) -> str:
             raise StoreError(f"could not merge the remote's changes ({what}); nothing pushed") from None
         ahead = store._git(["rev-list", "--count", "@{upstream}..HEAD"])
         if ahead != "0":
-            store._git(["push", "-q"])
+            _remote(store, ["push", "-q"])
         return f"pushed {ahead} commit(s)" if ahead != "0" else "up to date"

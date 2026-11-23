@@ -241,3 +241,11 @@ def test_push_conflict_leaves_store_alone(root: Path, remote: Path, tmp_path: Pa
     assert git(root, "rev-parse", "HEAD") == head
     assert not (root / ".git" / "MERGE_HEAD").exists()
     assert "agent edit" not in git(remote, "log", "--format=%s", "main")
+
+
+def test_push_never_waits_for_a_login(root: Path, tmp_path: Path) -> None:
+    git(root, "remote", "add", "origin", "https://127.0.0.1:9/none.git")
+    git(root, "config", "branch.main.remote", "origin")
+    git(root, "config", "branch.main.merge", "refs/heads/main")
+    with pytest.raises(StoreError, match="git fetch failed"):
+        push(root)
