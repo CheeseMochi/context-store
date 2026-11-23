@@ -6,9 +6,9 @@ context-store is about 500 lines of Python in five modules:
 |---|---|
 | `store.py` | Reads and writes one store as one identity: paths, permissions, the secret check, git commits, search, history. |
 | `okf.py` | Open Knowledge Format frontmatter: parsing, stamping on write, `check`. |
-| `sync.py` | Mirrors outside folders into `sources/`. |
+| `sync.py` | Mirrors outside folders into `sources/`, and `push` shares the store with its remote. |
 | `server.py` | The MCP server: seven tools over a `Store`. |
-| `cli.py` | `init`, `sync`, `check`, `serve`. |
+| `cli.py` | `init`, `sync`, `push`, `check`, `serve`. |
 
 ## Identities
 
@@ -89,6 +89,15 @@ an index (for example [qmd](https://github.com/tobi/qmd)) is the next step.
 commit. Mirrored markdown gets `type: Reference` and a `sources` entry pointing at the original
 (its `url` when the source gives one). A file that only differs in its `generated` time isn't
 rewritten, so a sync with no real change makes no commit.
+
+## Push
+
+Writes only commit locally. `push` shares them: it fetches the store's upstream, merges it
+(never rebases, so every agent commit stays as written), and pushes. Run it on a schedule so
+people's edits made elsewhere (e.g. on GitHub) come in and the agents' go out. If the merge
+would conflict, or local uncommitted edits are in the way, it is undone, nothing is pushed,
+and the command fails naming the files; resolve them by hand in the store's folder once.
+Credentials are git's own (a credential helper, or a token in the remote URL).
 
 ## Limits
 

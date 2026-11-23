@@ -12,7 +12,8 @@ files in git, with a small [MCP](https://modelcontextprotocol.io) server in fron
 - **Portable.** Files follow the [Open Knowledge Format](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf)
   (OKF v0.2): markdown with YAML frontmatter, readable by any OKF tool, any editor, or `grep`.
 - **Sources stay where they are.** Documents that live elsewhere (a code repo's docs, notes)
-  are mirrored in read-only with `context-store sync`.
+  are mirrored in read-only with `context-store sync`, and `context-store push` shares the store
+  with its git remote.
 
 It isn't tied to any project or agent runtime. Each project gets its own **instance** (a git
 repo of markdown), and any MCP client (Claude Code, Codex, Cursor and others) can use it. It

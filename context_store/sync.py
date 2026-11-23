@@ -114,3 +114,27 @@ def _matching(base: Path, include: list[str], exclude: list[str]) -> list[str]:
         if any(fnmatch.fnmatchcase(rel, g) for g in include) and not any(fnmatch.fnmatchcase(rel, g) for g in exclude):
             out.append(rel)
     return sorted(out)
+
+
+def push(root: Path) -> str:
+    """Merge the remote's new commits into the store, then push the store's own.
+
+    A merge (never a rebase) keeps every agent commit as written. If the merge would
+    conflict, it is undone and nothing is pushed, so the store stays as it was.
+    """
+    store = Store(root, SYNC_IDENTITY)
+    who = ["-c", f"user.name={SYNC_IDENTITY}", "-c", f"user.email={SYNC_IDENTITY}@context-store.local"]
+    with store._lock():
+        store._git(["fetch", "-q"])
+        try:
+            store._git([*who, "merge", "-q", "--no-edit", "@{upstream}"])
+        except StoreError as e:
+            clash = store._git(["diff", "--name-only", "--diff-filter=U"]).split()
+            if clash or (store.root / ".git" / "MERGE_HEAD").exists():
+                store._git(["merge", "--abort"])
+            what = ", ".join(clash) if clash else str(e)
+            raise StoreError(f"could not merge the remote's changes ({what}); nothing pushed") from None
+        ahead = store._git(["rev-list", "--count", "@{upstream}..HEAD"])
+        if ahead != "0":
+            store._git(["push", "-q"])
+        return f"pushed {ahead} commit(s)" if ahead != "0" else "up to date"
