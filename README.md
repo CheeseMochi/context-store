@@ -22,21 +22,27 @@ scheduled agents remember nothing between runs except what they write here.
 
 ## Quick start
 
-Everything runs in a conda env from conda-forge:
+Install it from the `cheesemochi` conda channel:
+
+```bash
+conda create -n context-store -c cheesemochi -c conda-forge context-store
+conda activate context-store
+
+context-store init ~/my-context --name "My context" --owner alice
+```
+
+[agent-org](https://github.com/CheeseMochi/agent-org) installs it as a dependency, so in an
+agent-org env it is already there. To work on context-store itself, install it from a clone
+instead:
 
 ```bash
 gh repo clone CheeseMochi/context-store
 cd context-store
 conda env create -f environment.yml
 conda run -n context-store pip install --no-deps --no-build-isolation -e .
-conda activate context-store
-
-context-store init ~/my-context --name "My context" --owner alice
 ```
 
-It is also packaged for conda (`recipe/meta.yaml`), which is how
-[agent-org](https://github.com/CheeseMochi/agent-org) installs it as a dependency:
-`conda create -n context-store -c conda-forge -c cheesemochi context-store`.
+Releases: [RELEASING.md](RELEASING.md).
 
 Then give an agent its own identity in its MCP config:
 
