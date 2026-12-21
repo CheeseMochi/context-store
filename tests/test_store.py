@@ -263,3 +263,22 @@ def test_push_never_waits_for_a_login(root: Path, tmp_path: Path) -> None:
     git(root, "config", "branch.main.merge", "refs/heads/main")
     with pytest.raises(StoreError, match="git fetch failed"):
         push(root)
+
+
+def test_a_person_reads_searches_and_writes_from_the_terminal(tmp_path, monkeypatch, capsys):
+    from context_store.cli import main
+
+    r = tmp_path / "s"
+    init(r, "Test", "alice")
+    monkeypatch.delenv("CONTEXT_ID", raising=False)
+    monkeypatch.setenv("CONTEXT_ROOT", str(r))
+    main(["write", "members/alice/plan.md", "--text", "# Plan\n\nDark mode ships Friday"])
+    main(["search", "dark", "mode"])
+    assert "members/alice/plan.md:7: Dark mode ships Friday" in capsys.readouterr().out
+    assert log(r).splitlines()[0] == "alice|write members/alice/plan.md"  # the store's first person
+    assert "by: 'human:alice'" in (r / "members/alice/plan.md").read_text()
+    with pytest.raises(SystemExit, match="may not write"):
+        main(["write", "company/goals.md", "--as", "bob", "--text", "x"])
+    monkeypatch.delenv("CONTEXT_ROOT")
+    with pytest.raises(SystemExit, match="which store"):
+        main(["ls"])
