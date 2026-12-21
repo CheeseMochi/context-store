@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -83,6 +84,11 @@ def test_secrets_refused(root: Path, secret: str) -> None:
         Store(root, "report").write("members/report/x.md", secret, "x")
 
 
+def test_secret_in_commit_message_refused(root: Path) -> None:
+    with pytest.raises(StoreError, match="credential"):
+        Store(root, "report").write("members/report/x.md", "fine", "use ghp_abcdefghijklmnopqrstuvwxyz0123")
+
+
 def test_plain_prose_about_tokens_allowed(root: Path) -> None:
     Store(root, "report").write("members/report/x.md", "The API token is in 1Password.", "ok")
 
@@ -101,6 +107,14 @@ def test_append(root: Path) -> None:
     s.append("members/report/log.md", "- one", "x")
     s.append("members/report/log.md", "- two", "x")
     assert s.read("members/report/log.md") == "- one\n- two\n"
+
+
+def test_concurrent_appends_all_land(root: Path) -> None:
+    agents = [Store(root, f"agent{i}") for i in range(8)]
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda s: s.append("shared/log.md", f"- {s.identity}", "x"), agents))
+    lines = (root / "shared/log.md").read_text().splitlines()
+    assert sorted(lines) == [f"- agent{i}" for i in range(8)]
 
 
 def test_identity_validated(root: Path) -> None:

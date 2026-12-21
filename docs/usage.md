@@ -13,16 +13,15 @@
 
 ## Install
 
-context-store needs Python 3.11 or later, git, `mcp` 2.3 or later and PyYAML. The supported way
-is a conda env from conda-forge, defined in `environment.yml`:
+context-store runs on macOS and Linux (it uses POSIX file locks). Install it from the
+`cheesemochi` conda channel, which brings Python, git and the libraries it needs:
 
 ```bash
-conda env create -f environment.yml
-conda run -n context-store pip install --no-deps --no-build-isolation -e .
+conda create -n context-store -c cheesemochi -c conda-forge context-store
 ```
 
-Upgrade by pulling the repo and running `conda env update -f environment.yml`; the editable
-install picks up the new code.
+Upgrade with `conda update -n context-store -c cheesemochi -c conda-forge context-store`. To
+work on the code, install from a clone instead ([Contributing](../CONTRIBUTING.md)).
 
 ## Create a store
 
@@ -35,8 +34,8 @@ This creates the folder as a git repo with a starting `index.md`, `access.toml` 
 as the one person, owning `index.md` and `company/`), an empty `sources.toml`, and
 `members/alice/`, all in one commit by `alice`.
 
-Push it to a private git host if you want a backup or a second machine; the store itself never
-pushes or pulls.
+If you want a backup or a second machine, add a private git remote (`git push -u origin main`
+once), then run `context-store push` on a schedule to merge what's there and push new commits.
 
 Next, write what every agent should read first:
 
@@ -68,7 +67,7 @@ The server's instructions tell the agent how the store works. In your agent's ow
 say what to read first and what to write where: "Read `members/researcher/findings.md` before
 you search; append one dated line per new finding."
 
-With [agent-org](https://github.com/CheeseMochi/agent-org), name the server `context` in the
+With agent-org, name the server `context` in the
 agent's `mcp.json` and allow `mcp__context` in its `settings.json`.
 
 ## Connect a person
@@ -191,6 +190,7 @@ What makes a store useful to agents is mostly how it is written:
 |---|---|
 | `context-store init ROOT --name NAME --owner ID` | Create a new store. Fails if `ROOT` is already a git repo. |
 | `context-store sync ROOT` | Mirror the sources in `sources.toml`; prints what was copied, removed and skipped. |
+| `context-store push ROOT` | Merge the remote's new commits, then push the store's own. On a conflict it changes nothing and names the files. |
 | `context-store check ROOT` | List files that don't follow OKF (missing `type`, frontmatter on `index.md`, an `INDEX.md`); exits 1 if any. |
 | `context-store serve` | Run the MCP server over stdio; needs `CONTEXT_ROOT` and `CONTEXT_ID`. |
 | `context-store ls [PATH]` | List files (with titles) under a folder. |

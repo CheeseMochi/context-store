@@ -1,6 +1,6 @@
 # conda recipe for context-store. Build from the repo root:
 #   conda build recipe -c conda-forge
-# Published on the cheesemochi channel; agent-org depends on it as a separate package.
+# Published on the cheesemochi channel by .github/workflows/release.yml.
 {% set version = "0.5.0" %}
 
 package:
