@@ -1,8 +1,10 @@
-"""Command line: ``context-store init|sync|push|check|serve``."""
+"""Command line: ``context-store init|sync|push|check|serve``, and for people at a terminal
+``ls|read|search|history|write|append`` (as CONTEXT_ID, else the store's first person)."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -76,6 +78,34 @@ def init(root: Path, name: str, owner: str) -> None:
     Store(root, owner).commit(["."], f"Create store: {name}")
 
 
+def person(root: Path, who: str) -> Store:
+    """The store as ``who``, else CONTEXT_ID, else the first person in access.toml."""
+    store = Store(root, "sync")  # only to read access.toml; never writes as sync
+    who = who or os.environ.get("CONTEXT_ID") or next(iter(store._access_file().get("people", [])), "")
+    if not who:
+        raise StoreError("who are you? pass --as ID or set CONTEXT_ID")
+    return Store(root, who)
+
+
+def use(args) -> str:
+    """The reading and writing commands, as a person at a terminal."""
+    root = args.root or os.environ.get("CONTEXT_ROOT")
+    if not root:
+        raise StoreError("which store? pass --root or set CONTEXT_ROOT")
+    s = person(Path(root), args.as_)
+    if args.cmd == "ls":
+        return "\n".join(s.list(args.path))
+    if args.cmd == "read":
+        return s.read(args.path)
+    if args.cmd == "search":
+        return "\n".join(f"{h.path}:{h.line}: {h.text}" for h in s.search(" ".join(args.words))) or "no matches"
+    if args.cmd == "history":
+        return "\n".join(s.history(args.path))
+    text = args.text if args.text is not None else sys.stdin.read()
+    message = args.message or f"{args.cmd} {args.path}"
+    return (s.write if args.cmd == "write" else s.append)(args.path, text, message)
+
+
 def main(argv: list[str] | None = None) -> None:
     """Entry point for the ``context-store`` command."""
     p = argparse.ArgumentParser(prog="context-store", description="Plain-markdown knowledge store for agents and people.")
@@ -91,9 +121,24 @@ def main(argv: list[str] | None = None) -> None:
     pc = sub.add_parser("check", help="report files that don't follow the Open Knowledge Format")
     pc.add_argument("root", type=Path)
     sub.add_parser("serve", help="run the MCP server (needs CONTEXT_ROOT and CONTEXT_ID)")
+    for name, what in (("ls", "list files under a folder"), ("read", "print a file"), ("search", "find lines with every word"),
+                       ("history", "recent commits"), ("write", "create or replace a file (text from --text or stdin)"),
+                       ("append", "add to the end of a file (text from --text or stdin)")):
+        pu = sub.add_parser(name, help=what)
+        if name == "search":
+            pu.add_argument("words", nargs="+")
+        else:
+            pu.add_argument("path", nargs="?" if name in ("ls", "history") else None, default="")
+        if name in ("write", "append"):
+            pu.add_argument("--text", help="the text (default: read stdin)")
+            pu.add_argument("-m", "--message", default="", help="the commit message")
+        pu.add_argument("--root", type=Path, help="the store (default CONTEXT_ROOT)")
+        pu.add_argument("--as", dest="as_", default="", help="your identity (default CONTEXT_ID, else the store's first person)")
     args = p.parse_args(argv)
     try:
-        if args.cmd == "init":
+        if args.cmd in ("ls", "read", "search", "history", "write", "append"):
+            print(use(args))
+        elif args.cmd == "init":
             init(args.root, args.name, args.owner)
             print(f"created {args.root}")
         elif args.cmd == "sync":

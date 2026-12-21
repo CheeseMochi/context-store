@@ -79,6 +79,8 @@ People can work with the store three ways:
   (`type: Note` is enough), or run `context-store check` to find what's missing.
 - **Through an agent**, as themselves: open Claude Code (or another client) with the MCP server
   configured with `CONTEXT_ID=alice`, and ask questions or have it write in `members/alice/`.
+- **From a terminal**: `context-store search`, `read`, `write` and `append` act as the first
+  person in `access.toml` (or `--as`), with the same checks agents get (see [Commands](#commands)).
 - **Read it on your git host.** It's markdown.
 
 List people in `access.toml` (`people = [...]`) so their writes are recorded as `human:<id>`.
@@ -191,3 +193,12 @@ What makes a store useful to agents is mostly how it is written:
 | `context-store sync ROOT` | Mirror the sources in `sources.toml`; prints what was copied, removed and skipped. |
 | `context-store check ROOT` | List files that don't follow OKF (missing `type`, frontmatter on `index.md`, an `INDEX.md`); exits 1 if any. |
 | `context-store serve` | Run the MCP server over stdio; needs `CONTEXT_ROOT` and `CONTEXT_ID`. |
+| `context-store ls [PATH]` | List files (with titles) under a folder. |
+| `context-store read PATH` | Print a file. |
+| `context-store search WORDS...` | Lines holding every word, as `path:line: text`. |
+| `context-store history [PATH]` | Recent commits: who, when, what. |
+| `context-store write PATH [--text T] [-m MSG]` | Create or replace a file (text from stdin without `--text`), with the same permission and secret checks as agents. |
+| `context-store append PATH [--text T] [-m MSG]` | Add to the end of a file. |
+
+The last six act on `--root` (default `CONTEXT_ROOT`) as `--as` (default `CONTEXT_ID`, else the
+first person in `access.toml`), so a person can use the store from a terminal.
