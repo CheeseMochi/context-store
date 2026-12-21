@@ -1,6 +1,6 @@
 # How it works
 
-context-store is about 500 lines of Python in five modules:
+context-store is about 600 lines of Python in five modules:
 
 | Module | Job |
 |---|---|
@@ -45,8 +45,8 @@ own: write the proposal, name the owner, and let a person decide.
 
 Every write and append is one git commit, made with the identity as author
 (`<id> <<id>@context-store.local>`) and the caller's message. A file lock in `.git/` keeps two
-agents writing at once from interleaving. Nothing is ever pushed; back the store up the way you
-back up any repo.
+agents writing at once from interleaving. Writes stay on this machine until you run
+[`push`](#push).
 
 So `history` (or `git log`) shows who changed what, when and why, and any change can be
 reverted with git. People editing files directly commit as themselves.
@@ -69,7 +69,7 @@ falls back to `index.md` for prompts written before the store adopted OKF.
 
 ## The secret check
 
-Writes (and mirrored files) are scanned for the shapes of common credentials: private key
+Writes, their commit messages and mirrored files are scanned for the shapes of common credentials: private key
 blocks, AWS access keys, GitHub, OpenAI-style, Slack, Todoist and Google API tokens, a JSON
 `private_key` field, and `api_key`/`secret`/`password`/`token` followed by a long value. A
 match refuses the write. Prose about tokens is fine; only things shaped like one are refused.

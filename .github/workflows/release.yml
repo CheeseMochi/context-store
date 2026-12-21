@@ -2,7 +2,7 @@ name: release
 
 # Runs when a version tag is pushed (RELEASING.md): builds the noarch conda package once,
 # tests it, uploads it to the cheesemochi channel and creates a GitHub release.
-# Needs the ANACONDA_API_TOKEN repository secret (the same token dagu-feedstock uses).
+# Needs the ANACONDA_API_TOKEN repository secret.
 on:
   push:
     tags:
@@ -55,5 +55,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          # Tagging from GitHub's Releases page already made the release: keep it.
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && exit 0
           gh release create "$GITHUB_REF_NAME" --title "context-store $version" --generate-notes \
             --notes "conda install -c cheesemochi -c conda-forge context-store=$version"

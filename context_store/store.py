@@ -178,27 +178,32 @@ class Store:
         ``generated``; other frontmatter in ``content`` or the old file is kept.
         """
         rel = self._rel(path)
-        self._check_write(rel, content)
         with self._lock():
-            f = self._abs(rel)
-            if okf.is_concept(rel):
-                try:
-                    content = okf.stamp(content, self.actor(), f.read_text() if f.is_file() else "")
-                except ValueError as e:
-                    raise StoreError(f"bad frontmatter in {rel}: {e}")
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(content if content.endswith("\n") else content + "\n")
-            return self.commit([rel], message)
+            return self._write(rel, content, message)
 
     def append(self, path: str, text: str, message: str) -> str:
         """Append text to a file (creating it if needed) and commit it."""
         rel = self._rel(path)
-        f = self._abs(rel)
-        existing = f.read_text() if f.is_file() else ""
-        sep = "" if not existing or existing.endswith("\n") else "\n"
-        return self.write(rel, existing + sep + text, message)
+        with self._lock():  # held from the read on, so two agents appending at once both land
+            f = self._abs(rel)
+            existing = f.read_text() if f.is_file() else ""
+            sep = "" if not existing or existing.endswith("\n") else "\n"
+            return self._write(rel, existing + sep + text, message)
 
-    def _check_write(self, rel: str, content: str) -> None:
+    def _write(self, rel: str, content: str, message: str) -> str:
+        """Check, stamp, save and commit one file. The caller holds the lock."""
+        self._check_write(rel, content, message)
+        f = self._abs(rel)
+        if okf.is_concept(rel):
+            try:
+                content = okf.stamp(content, self.actor(), f.read_text() if f.is_file() else "")
+            except ValueError as e:
+                raise StoreError(f"bad frontmatter in {rel}: {e}")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(content if content.endswith("\n") else content + "\n")
+        return self.commit([rel], message)
+
+    def _check_write(self, rel: str, content: str, message: str) -> None:
         if not rel or not self.can_write(rel):
             raise StoreError(
                 f"{self.identity!r} may not write {rel!r}. Writable: {', '.join(self.writable_patterns())}. "
@@ -206,7 +211,7 @@ class Store:
             )
         if len(content.encode()) > MAX_FILE_BYTES:
             raise StoreError(f"file too large (limit {MAX_FILE_BYTES // 1024} KB)")
-        if found := find_secret(content):
+        if found := find_secret(content) or find_secret(message):
             raise StoreError(f"refused: content looks like it holds a credential ({found}). Never store secrets here.")
 
     @contextmanager
