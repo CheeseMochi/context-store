@@ -37,7 +37,7 @@ call the store, sync and MCP tools directly. They need nothing but git.
   is allowed and what is refused.
 - **Tool descriptions are the agents' docs.** When you change a tool, update its docstring and
   the server's `INSTRUCTIONS`, and the tool table in [docs/usage.md](docs/usage.md).
-- **Bump the version** in `pyproject.toml` for a change users notice, and say what changed in
+- **Bump the version** in both `pyproject.toml` and `recipe/meta.yaml` for a change users notice, and say what changed in
   the PR.
 
 ## Style
@@ -59,12 +59,5 @@ of any store excerpt first. Security problems go through [SECURITY.md](SECURITY.
 
 ## Releasing
 
-Bump `version` in both `pyproject.toml` and `recipe/meta.yaml`, then build and upload the conda
-package from the repo root:
-
-```bash
-conda build recipe -c conda-forge
-anaconda upload -u cheesemochi <path printed by conda build>
-```
-
-CI runs the tests on every pull request (`.github/workflows/test.yml`).
+Maintainers follow [RELEASING.md](RELEASING.md). CI runs the tests and builds the conda package
+on every pull request (`.github/workflows/test.yml`).

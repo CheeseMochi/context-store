@@ -17,8 +17,8 @@ files in git, with a small [MCP](https://modelcontextprotocol.io) server in fron
 
 It isn't tied to any project or agent runtime. Each project gets its own **instance** (a git
 repo of markdown), and any MCP client (Claude Code, Codex, Cursor and others) can use it. It
-was built as the memory of [agent-org](https://github.com/CheeseMochi/agent-org), where
-scheduled agents remember nothing between runs except what they write here.
+was built as the memory of agent-org, a kit for running a small team of agents, where scheduled
+agents remember nothing between runs except what they write here.
 
 ## Quick start
 
@@ -31,18 +31,8 @@ conda activate context-store
 context-store init ~/my-context --name "My context" --owner alice
 ```
 
-[agent-org](https://github.com/CheeseMochi/agent-org) installs it as a dependency, so in an
-agent-org env it is already there. To work on context-store itself, install it from a clone
-instead:
-
-```bash
-gh repo clone CheeseMochi/context-store
-cd context-store
-conda env create -f environment.yml
-conda run -n context-store pip install --no-deps --no-build-isolation -e .
-```
-
-Releases: [RELEASING.md](RELEASING.md).
+It runs on macOS and Linux. To work on context-store itself, install it from a clone instead
+([Contributing](CONTRIBUTING.md)).
 
 Then give an agent its own identity in its MCP config:
 
@@ -80,7 +70,7 @@ company/          mission, vision, values, milestones: people only
 
 ## Status
 
-v0.2, in daily use by one small org. The tool interface may still change. Search is plain word
+In daily use by one small org. The tool interface may still change. Search is plain word
 matching; federation between stores and a web front-end for people are ideas, not plans.
 
 ## License
