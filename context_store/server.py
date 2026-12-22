@@ -14,6 +14,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
+from . import okf
 from .store import Store, StoreError, _title
 
 INSTRUCTIONS = """\
@@ -26,6 +27,9 @@ To change something you can't write, put a proposal in your own area and name th
 Files use Open Knowledge Format frontmatter. The store sets `type` (default Note) and
 `generated` for you; you may add `title`, `description`, `tags`, `status` (draft, stable,
 deprecated) and `sources` in a leading --- block. Existing keys are kept when you rewrite.
+To retire or move a page, keep the old file with `status: deprecated` and `superseded_by`
+set to the new page's path from the store's root, such as /product/plan.md. When you read a
+deprecated page, follow its `superseded_by`. Add a `verified` entry only for a check you made.
 """
 
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -36,11 +40,16 @@ def build(store: Store, name: str = "") -> MCPServer:
     """Return an MCP server exposing ``store`` as tools.
 
     ``name`` (default: the title of the store's index.md) opens the instructions, so an agent
-    connected to several stores can tell them apart.
+    connected to several stores can tell them apart; the index's ``description`` follows it.
     """
     index = store.root / "index.md"
     name = name or (_title(index) if index.exists() else "")
     intro = f'This store is "{name}". ' if name else ""
+    try:
+        about = okf.split(index.read_text())[0].get("description") if index.exists() else ""
+    except ValueError:
+        about = ""
+    intro += f"{about}\n" if about else ""
     mcp = MCPServer("context-store", instructions=intro + INSTRUCTIONS)
 
     def guard(fn):

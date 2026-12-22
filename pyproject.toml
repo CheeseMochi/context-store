@@ -1,6 +1,6 @@
 [project]
 name = "context-store"
-version = "0.5.1"
+version = "0.6.0"
 description = "Plain-markdown knowledge store for agents and people, with an MCP interface"
 license = "MIT"
 requires-python = ">=3.11"

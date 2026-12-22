@@ -1,9 +1,9 @@
 """Open Knowledge Format (OKF) conventions for store files.
 
-OKF (https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf)
-is a directory of markdown files with YAML frontmatter. Every ``.md`` file
-except the reserved ``index.md`` and ``log.md`` needs a ``type``; the store
-adds it, plus ``generated: {by, at}``, on every write so agents don't have to.
+OKF v0.3 (https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
+is a directory of markdown files with YAML frontmatter. A ``.md`` file with a
+``type`` is a concept, except the reserved ``index.md`` and ``log.md``; the store
+adds ``type``, plus ``generated: {by, at}``, on every write so agents don't have to.
 """
 
 from __future__ import annotations
@@ -13,19 +13,31 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-OKF_VERSION = "0.2"
+OKF_VERSION = "0.3"
 RESERVED = {"index.md", "log.md"}
 DEFAULT_TYPE = "Note"
 
 
+class _Plain(str):
+    """An unquoted number, boolean or date, kept as its text."""
+
+
 class _Loader(yaml.SafeLoader):
-    """SafeLoader that keeps timestamps as written, so round-trips don't reformat them."""
+    """SafeLoader that doesn't interpret numbers, booleans and dates.
+
+    PyYAML reads YAML 1.1, where ``no`` is false and ``010`` is 8. Keeping the text means a
+    rewrite never changes a value the caller didn't touch.
+    """
 
 
-_Loader.yaml_implicit_resolvers = {
-    ch: [(tag, rx) for tag, rx in rs if tag != "tag:yaml.org,2002:timestamp"]
-    for ch, rs in yaml.SafeLoader.yaml_implicit_resolvers.items()
-}
+class _Dumper(yaml.SafeDumper):
+    """SafeDumper that writes ``_Plain`` back unquoted."""
+
+
+for _tag in ("bool", "int", "float", "timestamp"):
+    _Loader.add_constructor(f"tag:yaml.org,2002:{_tag}", lambda loader, node: _Plain(node.value))
+_Dumper.add_representer(
+    _Plain, lambda d, v: d.represent_scalar(d.resolve(yaml.ScalarNode, str(v), (True, False)), str(v)))
 
 
 def split(text: str) -> tuple[dict, str]:
@@ -53,8 +65,8 @@ def join(meta: dict, body: str) -> str:
         return body
     # Scalars in block style; small mappings and lists inline, like the spec's examples.
     head = "".join(
-        yaml.safe_dump({k: v}, sort_keys=False, allow_unicode=True, width=1000,
-                       default_flow_style=None if isinstance(v, (dict, list)) else False)
+        yaml.dump({k: v}, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=1000,
+                  default_flow_style=None if isinstance(v, (dict, list)) else False)
         for k, v in meta.items()
     )
     return f"---\n{head}---\n{body}"
@@ -90,9 +102,24 @@ def stamp(content: str, actor: str, previous: str = "", default_type: str = DEFA
     return join(ordered, body)
 
 
-def check(root: Path) -> list[str]:
-    """Return OKF conformance problems for every markdown file under ``root``."""
-    problems = []
+def human_checks(text: str) -> set[tuple[str, str]]:
+    """Return the ``(by, at)`` of each ``verified`` event a person signed; none if unparseable."""
+    try:
+        events = split(text)[0].get("verified") or []
+    except ValueError:
+        return set()
+    events = events if isinstance(events, list) else [events]  # one event may be a bare mapping
+    return {(by, str(e.get("at"))) for e in events
+            if isinstance(e, dict) and (by := str(e.get("by")).strip()).startswith("human:")}
+
+
+def check(root: Path) -> tuple[list[str], list[str]]:
+    """Return ``(problems, warnings)`` for the markdown files under ``root``.
+
+    Problems break OKF conformance. Warnings don't: a file without a ``type`` (a README, say)
+    may live in a store, but OKF tools skip it.
+    """
+    problems, warnings = [], []
     for f in sorted(root.rglob("*.md")):
         rel = f.relative_to(root).as_posix()
         if any(part.startswith(".") for part in rel.split("/")):
@@ -103,14 +130,13 @@ def check(root: Path) -> list[str]:
             problems.append(f"{rel}: unparseable frontmatter ({e})")
             continue
         if f.name == "index.md":
-            allowed = {"okf_version"} if rel == "index.md" else set()
-            if set(meta) - allowed:
-                problems.append(f"{rel}: index.md may carry no frontmatter" + (" but okf_version" if allowed else ""))
+            if meta and rel != "index.md":
+                problems.append(f"{rel}: only the store's top index.md may carry frontmatter")
         elif f.name == "log.md":
             if meta:
                 problems.append(f"{rel}: log.md takes no frontmatter")
         elif not str(meta.get("type") or "").strip():
-            problems.append(f"{rel}: missing `type` in frontmatter")
-    if (root / "INDEX.md").exists():
+            warnings.append(f"{rel}: no `type` in frontmatter, so OKF tools skip it")
+    if any(f.name == "INDEX.md" for f in root.iterdir()):  # exists() can't tell on a Mac
         problems.append("INDEX.md: OKF reserves lowercase index.md; rename it")
-    return problems
+    return problems, warnings
