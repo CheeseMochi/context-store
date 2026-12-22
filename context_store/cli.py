@@ -13,9 +13,6 @@ from . import okf
 from .store import ACCESS_FILE, SOURCES_FILE, Store, StoreError
 
 INDEX = """\
----
-okf_version: "{okf_version}"
----
 # {name}
 
 A shared knowledge store. Everyone (agents and people) can read everything.
@@ -62,13 +59,14 @@ SOURCES = """\
 """
 
 
-def init(root: Path, name: str, owner: str) -> None:
-    """Create a new, empty store instance at ``root``."""
+def init(root: Path, name: str, owner: str, description: str = "") -> None:
+    """Create a new, empty store instance at ``root``. ``description`` tells agents when to use it."""
     root = root.expanduser()
     if (root / ".git").exists():
         raise StoreError(f"{root} already holds a git repository")
     root.mkdir(parents=True, exist_ok=True)
-    (root / "index.md").write_text(INDEX.format(name=name, okf_version=okf.OKF_VERSION))
+    about = {"okf_version": okf.OKF_VERSION, "title": name, **({"description": description} if description else {})}
+    (root / "index.md").write_text(okf.join(about, INDEX.format(name=name)))
     (root / ACCESS_FILE).write_text(ACCESS.format(owner=owner))
     (root / SOURCES_FILE).write_text(SOURCES)
     (root / "members" / owner).mkdir(parents=True, exist_ok=True)
@@ -114,6 +112,7 @@ def main(argv: list[str] | None = None) -> None:
     pi.add_argument("root", type=Path)
     pi.add_argument("--name", required=True, help="display name, e.g. 'Acme context'")
     pi.add_argument("--owner", required=True, help="your identity, e.g. 'alice'")
+    pi.add_argument("--description", default="", help="one sentence on what it holds and when to use it; agents see it")
     ps = sub.add_parser("sync", help="mirror the folders listed in sources.toml")
     ps.add_argument("root", type=Path)
     pp = sub.add_parser("push", help="merge the remote's changes, then push the store's commits")
@@ -139,7 +138,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.cmd in ("ls", "read", "search", "history", "write", "append"):
             print(use(args))
         elif args.cmd == "init":
-            init(args.root, args.name, args.owner)
+            init(args.root, args.name, args.owner, args.description)
             print(f"created {args.root}")
         elif args.cmd == "sync":
             from .sync import sync
@@ -153,7 +152,9 @@ def main(argv: list[str] | None = None) -> None:
 
             print(push(args.root.expanduser()))
         elif args.cmd == "check":
-            problems = okf.check(args.root.expanduser())
+            problems, warnings = okf.check(args.root.expanduser())
+            for w in warnings:
+                print(f"warning: {w}", file=sys.stderr)
             print("\n".join(problems) or f"conforms to OKF v{okf.OKF_VERSION}")
             if problems:
                 raise SystemExit(1)

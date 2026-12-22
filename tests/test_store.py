@@ -142,7 +142,7 @@ def test_sync_mirrors_and_prunes(root: Path, tmp_path: Path) -> None:
     assert r.copied == 2 and len(r.skipped) == 1 and "leak" in r.skipped[0]
     meta, body = okf.split((root / "sources/repo/notes/a.md").read_text())
     assert body == "# A" and meta["type"] == "Reference" and meta["generated"]["by"] == "process:sync"
-    assert meta["sources"] == [{"id": "origin", "resource": f"{repo}/notes/a.md"}]
+    assert meta["sources"] == [{"id": "origin", "resource": f"notes/a.md in {repo}"}]
     assert sync(root).commit == ""  # unchanged sources aren't re-stamped
     assert "sync|sync: mirror sources" in log(root).splitlines()[0]
     (repo / "notes" / "a.md").unlink()
@@ -191,7 +191,7 @@ def test_writes_get_okf_frontmatter(root: Path) -> None:
     Store(root, "report").write("members/report/a.md", "---\nstatus: draft\n---\n# A2", "a")
     Store(root, "report").write("members/report/a.md", "# A3", "a")
     meta, body = okf.split(Store(root, "report").read("members/report/a.md"))
-    assert meta["status"] == "draft" and meta["generated"]["by"] == "report" and body == "# A3\n"
+    assert meta["status"] == "draft" and meta["generated"]["by"] == "agent:report" and body == "# A3\n"
     with pytest.raises(StoreError, match="bad frontmatter"):
         Store(root, "report").write("members/report/b.md", "---\n: [\n---\nx", "b")
 
@@ -204,10 +204,61 @@ def test_people_are_human_actors(root: Path) -> None:
 
 
 def test_new_store_conforms(root: Path) -> None:
-    assert okf.check(root) == []
+    assert okf.check(root) == ([], [])
     assert Store(root, "report").read("INDEX.md").startswith("---\nokf_version")  # old name still reads
     (root / "notes.md").write_text("# no frontmatter")
-    assert okf.check(root) == ["notes.md: missing `type` in frontmatter"]
+    problems, warnings = okf.check(root)
+    assert problems == [] and warnings == ["notes.md: no `type` in frontmatter, so OKF tools skip it"]
+    (root / "shared").mkdir()
+    (root / "shared/index.md").write_text("---\ntitle: x\n---\n# x")
+    assert len(okf.check(root)[0]) == 1
+
+
+def test_rewrites_keep_values_as_written(root: Path) -> None:
+    head = 'country: no\ncode: 010\nat: 12:30:00\nday: 2026-06-30\nn: 5\nq: "no"\nin: {on: yes, f: 1.50}\n'
+    s = Store(root, "report")
+    s.write("members/report/a.md", f"---\n{head}---\n# A", "a")
+    for _ in range(2):
+        text = s.read("members/report/a.md")
+        assert head.replace('"no"', "'no'") in text
+        s.write("members/report/a.md", text, "again")
+
+
+def test_only_the_person_can_sign_a_page(root: Path) -> None:
+    (root / "access.toml").write_text('people = ["steve", "ann"]\n[write]\n"shared/*" = ["*"]\n')
+    signed = '---\nverified: {by: "human:steve", at: "2026-01-01T00:00:00Z"}\n---\n# P'
+    listed = '---\nverified:\n- {by: "human:steve", at: "2026-01-01T00:00:00Z"}\n---\n# P'
+    for who in ("report", "ann"):
+        for text in (signed, listed):
+            with pytest.raises(StoreError, match="only human:steve"):
+                Store(root, who).write("shared/p.md", text, "x")
+    Store(root, "steve").write("shared/p.md", signed, "x")
+    Store(root, "report").write("shared/p.md", "# P2", "x")  # his earlier signature stays, as history
+    assert "human:steve" in (root / "shared/p.md").read_text()
+    with pytest.raises(StoreError, match="only human:steve"):  # but can't be renewed
+        Store(root, "report").write("shared/p.md", signed.replace("2026-01", "2026-02"), "x")
+    Store(root, "report").write("shared/q.md", signed.replace("human:steve", "agent:report"), "x")
+
+
+def test_index_describes_the_store(tmp_path: Path) -> None:
+    r = tmp_path / "s"
+    init(r, "Acme: all", "alice", "Use it for sales.")
+    assert okf.check(r) == ([], [])
+    assert build(Store(r, "bob")).instructions.startswith('This store is "Acme: all". Use it for sales.\n')
+    (r / "access.toml").write_text('[write]\n"index.md" = ["*"]\n')
+    Store(r, "bob").write("index.md", "# New map", "x")
+    assert okf.split((r / "index.md").read_text()) == (
+        {"okf_version": "0.3", "title": "Acme: all", "description": "Use it for sales."}, "# New map\n")
+
+
+def test_sync_keeps_an_originals_own_generated(root: Path, tmp_path: Path) -> None:
+    (tmp_path / "repo").mkdir()
+    by = "generated: {by: 'human:bob', at: '2026-01-01T00:00:00Z'}"
+    (tmp_path / "repo/a.md").write_text(f"---\ntype: Plan\n{by}\n---\n# A")
+    (root / "sources.toml").write_text(f'[[source]]\nname = "r"\npath = "{tmp_path}/repo"\ninclude = ["*.md"]\n')
+    assert sync(root).copied == 1
+    assert by in (root / "sources/r/a.md").read_text()
+    assert sync(root).commit == ""
 
 
 def test_package_stays_within_its_line_budget() -> None:

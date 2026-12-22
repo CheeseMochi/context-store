@@ -21,7 +21,7 @@ In OKF metadata an identity is recorded as an actor:
 
 - `human:<id>` for identities listed in `access.toml`'s `people`;
 - `process:sync` for the `sync` identity;
-- `<id>` or `<id>/<CONTEXT_VERSION>` for everyone else (agents).
+- `agent:<id>`, or `<id>/<CONTEXT_VERSION>` when that is set, for everyone else (agents).
 
 ## Permissions
 
@@ -53,18 +53,23 @@ reverted with git. People editing files directly commit as themselves.
 
 ## Open Knowledge Format
 
-A store is an OKF v0.2 bundle: every markdown file except `index.md` and `log.md` starts with a
-YAML frontmatter block that has a `type`. Agents don't need to know this. On every write of a
+A store is an [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
+bundle: every page (a markdown file other than `index.md` and `log.md`) starts with a YAML
+frontmatter block that has a `type`. Agents don't need to know this. On every write of a
 markdown file the store:
 
 - keeps the frontmatter the caller wrote, and any keys of the file being replaced that the new
-  content doesn't set;
+  content doesn't set, with numbers, booleans and dates exactly as written;
 - sets `type` to `Note` if nothing set it;
 - sets `generated: {by: <actor>, at: <UTC time>}`;
-- puts `type` first, as the spec's examples do.
+- puts `type` first, as the spec's examples do;
+- refuses a new `verified` entry by a person (`human:<id>`) unless that person is writing.
 
-The root `index.md` may carry only `okf_version`; other `index.md` and `log.md` files carry
-none. `context-store check` reports anything that doesn't conform, and `read` of `INDEX.md`
+The root `index.md` describes the store (`okf_version`, `title`, `description`, `license`), and a
+rewrite keeps those keys; other `index.md` and `log.md` files carry no frontmatter.
+`context-store check` reports anything that doesn't conform, and warns about files without a
+`type`, which OKF tools skip. `verified` entries older than `generated.at` no longer count, so a
+rewrite puts a page back to unverified. And `read` of `INDEX.md`
 falls back to `index.md` for prompts written before the store adopted OKF.
 
 ## The secret check
@@ -87,7 +92,7 @@ an index (for example [qmd](https://github.com/tobi/qmd)) is the next step.
 `sync` reads `sources.toml` and, for each source, copies the matching files into
 `sources/<name>/` as the `sync` identity, removing mirrors whose originals are gone, all in one
 commit. Mirrored markdown gets `type: Reference` and a `sources` entry pointing at the original
-(its `url` when the source gives one). A file that only differs in its `generated` time isn't
+(its `url` when the source gives one). An original that has its own `generated` keeps it. A file that only differs in its `generated` time isn't
 rewritten, so a sync with no real change makes no commit.
 
 ## Push

@@ -12,7 +12,7 @@
 Mirrored files are read-only copies: agents read them, and only the ``sync``
 identity writes ``sources/`` (grant it in ``access.toml``). Edit the original
 instead. Each mirrored markdown file gets OKF frontmatter (``type: Reference``
-and a ``sources`` entry naming the original) unless the original sets its own.
+a ``sources`` entry naming the original, and ``generated``) unless the original sets its own.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import os
 import subprocess
 import sys
 import tomllib
+import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -68,7 +69,9 @@ def sync(root: Path) -> SyncResult:
             target = store.root / dest
             old = target.read_text(errors="replace") if target.is_file() else ""
             if okf.is_concept(dest):
-                origin = f"{src['url'].rstrip('/')}/{rel}" if src.get("url") else f"{src['path'].rstrip('/')}/{rel}"
+                # Without a url, words and not a path: OKF would look for a path inside the store.
+                origin = (f"{src['url'].rstrip('/')}/{urllib.parse.quote(rel)}" if src.get("url")
+                          else f"{rel} in {src['path'].rstrip('/')}")
                 text = _as_reference(text, old, origin, store.actor())
             if not target.is_file() or old != text:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -95,6 +98,9 @@ def _as_reference(text: str, old: str, origin: str, actor: str) -> str:
         meta, body = {}, text
     meta = {"type": meta.pop("type", "Reference"), **meta}
     meta.setdefault("sources", [{"id": "origin", "resource": origin}])
+    if meta.get("generated"):  # the original says who wrote it, and when
+        return okf.join(meta, body)
+    meta.pop("generated", None)
     try:
         old_meta, old_body = okf.split(old)
         old_meta.pop("generated", None)

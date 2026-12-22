@@ -27,7 +27,8 @@ work on the code, install from a clone instead ([Contributing](../CONTRIBUTING.m
 
 ```bash
 conda activate context-store
-context-store init ~/my-context --name "Acme context" --owner alice
+context-store init ~/my-context --name "Acme context" --owner alice \
+  --description "What Acme is, sells and has decided. Use it for product and company questions."
 ```
 
 This creates the folder as a git repo with a starting `index.md`, `access.toml` (with `alice`
@@ -60,7 +61,7 @@ Each agent runs its own copy of the MCP server, with its own identity:
 |---|---|---|
 | `CONTEXT_ROOT` | Yes | The store's folder. |
 | `CONTEXT_ID` | Yes | Who is acting: lowercase letters, digits, `-` and `_`, up to 64 characters. |
-| `CONTEXT_VERSION` | No | A version (for example the model), recorded in OKF metadata as `<id>/<version>`. |
+| `CONTEXT_VERSION` | No | A version (for example the model), recorded in OKF metadata as `<id>/<version>`. Without it, an agent is recorded as `agent:<id>`. |
 | `CONTEXT_NAME` | No | The store's name, which opens the server's instructions. Defaults to the title of the store's `index.md`. |
 
 The server's instructions tell the agent how the store works. In your agent's own instructions,
@@ -96,7 +97,8 @@ claude mcp add --scope user --env CONTEXT_ROOT=$HOME/context/notes --env CONTEXT
 ```
 
 Each server opens its instructions with the store's name (the `index.md` title, or
-`CONTEXT_NAME`), so an agent with several stores knows which one it is in. Stores share
+`CONTEXT_NAME`) and the `description` in the frontmatter of `index.md`, so an agent with several
+stores knows which one it is in and what it is for. Stores share
 nothing: each has its own git repo, permissions and write lock. To keep one store out of
 unrelated work, register it only where it's needed (in Claude Code, `--scope local` from that
 project's folder).
@@ -151,7 +153,8 @@ context-store sync ~/my-context
 - One sync is one commit, by the `sync` identity, which needs `"sources/*" = ["sync"]` in
   `access.toml` (`init` adds it).
 - Each mirrored markdown file gets OKF frontmatter: `type: Reference` (unless the original sets
-  its own `type`) and a `sources` entry pointing at the original, by `url` when given.
+  its own `type`), a `sources` entry pointing at the original, by `url` when given, and
+  `generated` (unless the original sets its own).
 - A file that looks like it holds a credential is skipped and reported.
 - Run sync on a schedule (cron, launchd, a Dagu DAG) to keep mirrors fresh. Change the
   originals, never the mirrors.
@@ -182,16 +185,20 @@ What makes a store useful to agents is mostly how it is written:
 - **Hub pages that link.** `index.md` and `company/` should summarize and point to where the
   detail lives, often a mirror under `sources/`.
 - **Frontmatter** is optional beyond what the store adds. Useful keys: `title`, `description`,
-  `tags`, `status` (`draft`, `stable`, `deprecated`), `stale_after`, `sources`.
+  `tags`, `status` (`draft`, `stable`, `deprecated`), `superseded_by`, `stale_after`, `sources`.
+- **Retire, don't delete.** Keep the old page with `status: deprecated` and `superseded_by: /new/page.md`,
+  so links to it still lead somewhere.
+- **`verified` is a signature.** `verified: {by: "human:alice", at: "2026-06-25T09:00:00Z"}` says Alice
+  checked the page, and only Alice can add it. It counts until the page next changes.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `context-store init ROOT --name NAME --owner ID` | Create a new store. Fails if `ROOT` is already a git repo. |
+| `context-store init ROOT --name NAME --owner ID [--description TEXT]` | Create a new store. Fails if `ROOT` is already a git repo. |
 | `context-store sync ROOT` | Mirror the sources in `sources.toml`; prints what was copied, removed and skipped. |
 | `context-store push ROOT` | Merge the remote's new commits, then push the store's own. On a conflict it changes nothing and names the files. |
-| `context-store check ROOT` | List files that don't follow OKF (missing `type`, frontmatter on `index.md`, an `INDEX.md`); exits 1 if any. |
+| `context-store check ROOT` | List files that don't follow OKF (unparseable frontmatter, frontmatter on `log.md` or a subfolder's `index.md`, an `INDEX.md`); exits 1 if any. Files without a `type` are only a warning. |
 | `context-store serve` | Run the MCP server over stdio; needs `CONTEXT_ROOT` and `CONTEXT_ID`. |
 | `context-store ls [PATH]` | List files (with titles) under a folder. |
 | `context-store read PATH` | Print a file. |

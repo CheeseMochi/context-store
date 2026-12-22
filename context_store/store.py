@@ -110,12 +110,12 @@ class Store:
         return {k: list(v) for k, v in self._access_file().get("write", {}).items()}
 
     def actor(self) -> str:
-        """Return this identity in OKF's actor form: ``human:<id>``, ``process:<id>`` or ``<id>[/<version>]``."""
+        """Return this identity in OKF's actor form: ``human:<id>``, ``process:<id>``, ``agent:<id>`` or ``<id>/<version>``."""
         if self.identity in self._access_file().get("people", []):
             return f"human:{self.identity}"
         if self.identity == "sync":
             return "process:sync"
-        return f"{self.identity}/{self.version}" if self.version else self.identity
+        return f"{self.identity}/{self.version}" if self.version else f"agent:{self.identity}"
 
     def writable_patterns(self) -> list[str]:
         """Return the globs this identity may write to."""
@@ -198,11 +198,19 @@ class Store:
         """Check, stamp, save and commit one file. The caller holds the lock."""
         self._check_write(rel, content, message)
         f = self._abs(rel)
-        if okf.is_concept(rel):
-            try:
-                content = okf.stamp(content, self.actor(), f.read_text() if f.is_file() else "")
-            except ValueError as e:
-                raise StoreError(f"bad frontmatter in {rel}: {e}")
+        previous = f.read_text() if f.is_file() else ""
+        try:
+            if okf.is_concept(rel):
+                content = okf.stamp(content, self.actor(), previous)
+            elif rel == "index.md":  # it describes the store: a rewrite keeps what it doesn't set
+                meta, body = okf.split(content)
+                content = okf.join({**okf.split(previous)[0], **meta}, body)
+        except ValueError as e:
+            raise StoreError(f"bad frontmatter in {rel}: {e}")
+        for by, _ in okf.human_checks(content) - okf.human_checks(previous):
+            if by != self.actor():
+                raise StoreError(f"refused: only {by} can add a `verified` entry by {by}. Leave it out, "
+                                 "or ask them to check the page.")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(content if content.endswith("\n") else content + "\n")
         return self.commit([rel], message)
