@@ -20,5 +20,7 @@ Install it with `conda install -c cheesemochi -c conda-forge context-store`.
 
 ## One-time setup
 
-- Repository secret `ANACONDA_API_TOKEN`: an anaconda.org token for the `cheesemochi` account
-  with upload scope.
+- A GitHub environment named `release` (Settings, Environments): the owner as required reviewer,
+  deployments limited to tags matching `v*`, and the secret `ANACONDA_API_TOKEN`: an
+  anaconda.org token for the `cheesemochi` account with upload scope. Kept there and not as a
+  repository secret, only an approved release run can read it.

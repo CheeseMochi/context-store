@@ -1,0 +1,10 @@
+# Keeps the pinned GitHub Actions current. Version updates only touch .github/workflows.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
