@@ -84,6 +84,12 @@ def test_secrets_refused(root: Path, secret: str) -> None:
         Store(root, "report").write("members/report/x.md", secret, "x")
 
 
+def test_refusal_names_the_shape_but_never_quotes_it(root: Path) -> None:
+    with pytest.raises(StoreError) as e:
+        Store(root, "report").write("members/report/x.md", "# X\nuse ghp_abcdefghijklmnopqrstuvwxyz0123", "x")
+    assert "a GitHub token, line 2" in str(e.value) and "ghp_" not in str(e.value)
+
+
 def test_secret_in_commit_message_refused(root: Path) -> None:
     with pytest.raises(StoreError, match="credential"):
         Store(root, "report").write("members/report/x.md", "fine", "use ghp_abcdefghijklmnopqrstuvwxyz0123")

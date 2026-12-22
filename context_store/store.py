@@ -28,17 +28,18 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 # Shapes of common credentials. A match blocks the write; secrets belong in a
 # password manager, never in the store.
-SECRET_PATTERNS = [
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}"),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"\bxox[abpors]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"\btdpat_[A-Za-z0-9]{10,}"),
-    re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
-    re.compile(r'"private_key"\s*:'),
-    re.compile(r"(?i)\b(?:api[_-]?key|secret|password|token)\b\s*[:=]\s*['\"]?[A-Za-z0-9_\-./+=]{24,}"),
-]
+CREDENTIAL_SHAPES = {
+    "a private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "an AWS access key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    "a GitHub token": re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}"),
+    "an sk- API key": re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
+    "a Slack token": re.compile(r"\bxox[abpors]-[A-Za-z0-9-]{10,}"),
+    "a Todoist token": re.compile(r"\btdpat_[A-Za-z0-9]{10,}"),
+    "a Google API key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    "a JSON private_key field": re.compile(r'"private_key"\s*:'),
+    "a key, secret, password or token with a value": re.compile(
+        r"(?i)\b(?:api[_-]?key|secret|password|token)\b\s*[:=]\s*['\"]?[A-Za-z0-9_\-./+=]{24,}"),
+}
 
 
 class StoreError(Exception):
@@ -54,11 +55,14 @@ class Hit:
     text: str
 
 
-def find_secret(text: str) -> str | None:
-    """Return a short description of the first credential-like string, if any."""
-    for pattern in SECRET_PATTERNS:
+def credential_shape(text: str) -> str | None:
+    """Say what the first credential-like string is and its line, if any.
+
+    Never quotes the text: the answer ends up in error messages and logs.
+    """
+    for shape, pattern in CREDENTIAL_SHAPES.items():
         if m := pattern.search(text):
-            return f"text matching {pattern.pattern[:40]!r} near: {m.group(0)[:12]}…"
+            return f"{shape}, line {text.count(chr(10), 0, m.start()) + 1}"
     return None
 
 
@@ -211,7 +215,7 @@ class Store:
             )
         if len(content.encode()) > MAX_FILE_BYTES:
             raise StoreError(f"file too large (limit {MAX_FILE_BYTES // 1024} KB)")
-        if found := find_secret(content) or find_secret(message):
+        if found := credential_shape(content) or credential_shape(message):
             raise StoreError(f"refused: content looks like it holds a credential ({found}). Never store secrets here.")
 
     @contextmanager
