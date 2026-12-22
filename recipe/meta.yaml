@@ -1,7 +1,7 @@
 # conda recipe for context-store. Build from the repo root:
 #   conda build recipe -c conda-forge
 # Published on the cheesemochi channel by .github/workflows/release.yml.
-{% set version = "0.5.0" %}
+{% set version = "0.5.1" %}
 
 package:
   name: context-store

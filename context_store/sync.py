@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import okf
-from .store import SOURCES_FILE, Store, StoreError, find_secret
+from .store import SOURCES_FILE, Store, StoreError, credential_shape
 
 SYNC_IDENTITY = "sync"
 
@@ -61,7 +61,7 @@ def sync(root: Path) -> SyncResult:
             text = (base / rel).read_text(errors="replace")
             if not store.can_write(dest):
                 raise StoreError(f"`sync` may not write {dest}; grant it \"sources/*\" in access.toml")
-            if found := find_secret(text):
+            if found := credential_shape(text):
                 result.skipped.append(f"{name}/{rel}: looks like it holds a credential ({found})")
                 continue
             keep.add(dest)
