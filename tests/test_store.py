@@ -210,6 +210,10 @@ def test_new_store_conforms(root: Path) -> None:
     assert okf.check(root) == ["notes.md: missing `type` in frontmatter"]
 
 
+def test_package_stays_within_its_line_budget() -> None:
+    lines = sum(len(f.read_text().splitlines()) for f in Path(okf.__file__).parent.glob("*.py"))
+    assert lines <= 1000, f"{lines} lines; the budget is 1,000 (CONTRIBUTING.md, What fits)"
+
 
 def test_new_store_keeps_company_docs_for_people(tmp_path: Path) -> None:
     store = tmp_path / "fresh"
