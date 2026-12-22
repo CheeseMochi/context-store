@@ -30,6 +30,9 @@ call the store, sync and MCP tools directly. They need nothing but git.
 - **Stay OKF.** Whatever the store writes must pass `context-store check`.
 - **Prefer adopting to building.** Search, indexing, sync: if a solid tool already does it, say
   in the PR why it doesn't fit before adding code.
+- **Stay under 1,000 lines.** That's the budget for `context_store/*.py`, and a test checks it.
+  Tests and docs don't count. When a change won't fit, look for something to trim or an open
+  tool to take over first; raising the budget is the owner's call.
 
 ## Making a change
 

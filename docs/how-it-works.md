@@ -1,6 +1,6 @@
 # How it works
 
-context-store is about 600 lines of Python in five modules:
+context-store is about 800 lines of Python in five modules (budget: 1,000, checked by the tests):
 
 | Module | Job |
 |---|---|
