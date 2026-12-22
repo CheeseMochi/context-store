@@ -2,25 +2,30 @@ name: release
 
 # Runs when a version tag is pushed (RELEASING.md): builds the noarch conda package once,
 # tests it, uploads it to the cheesemochi channel and creates a GitHub release.
-# Needs the ANACONDA_API_TOKEN repository secret.
+# Needs the ANACONDA_API_TOKEN secret, in the `release` environment.
 on:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: release  # holds the token; the owner approves each run (RELEASING.md)
+    permissions:
+      contents: write  # to create the GitHub release
     defaults:
       run:
         shell: bash -l {0}
     env:
       CONDA_PLUGINS_USE_SHARDED_REPODATA: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Check the tag matches the recipe
         run: |
@@ -30,7 +35,7 @@ jobs:
           [ "$tag_version" = "$meta_version" ] ||
             { echo "::error::tag $GITHUB_REF_NAME does not match recipe version $meta_version" >&2; exit 1; }
 
-      - uses: conda-incubator/setup-miniconda@v4
+      - uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
         with:
           activate-environment: build
           python-version: "3.12"
@@ -48,14 +53,18 @@ jobs:
         run: |
           set -euo pipefail
           path=$(ls -t dist/noarch/context-store-*.conda | head -1)
-          anaconda -t "$ANACONDA_API_TOKEN" upload -u cheesemochi "$path"
+          # --skip-existing: a re-run after a later step failed finds its own upload there already.
+          anaconda -t "$ANACONDA_API_TOKEN" upload --skip-existing -u cheesemochi "$path"
 
       - name: GitHub release
+        # Not the login shell above: its `exit` runs ~/.bash_logout, which fails without a terminal.
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           # Tagging from GitHub's Releases page already made the release: keep it.
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && exit 0
-          gh release create "$GITHUB_REF_NAME" --title "context-store $version" --generate-notes \
-            --notes "conda install -c cheesemochi -c conda-forge context-store=$version"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "context-store $version" --generate-notes \
+              --notes "conda install -c cheesemochi -c conda-forge context-store=$version"
+          fi
